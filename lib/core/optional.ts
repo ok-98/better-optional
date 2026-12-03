@@ -7,8 +7,9 @@ import { isDefined } from './util.ts';
  */
 export type OptionalValue<T> = {
   /**
-   * Retrieves the value if present, otherwise returns undefined.
-   * @returns The optional value or throws an err.
+   * Retrieves the value if present.
+   * @returns The value.
+   * @throws Error if the value is not present.
    */
   get: () => NonNullable<T>;
 
@@ -28,7 +29,7 @@ export type OptionalValue<T> = {
 
   /**
    * Checks if the optional value is not present.
-   * @returns True if the optional value is present, false otherwise.
+   * @returns True if the optional value is empty, false otherwise.
    */
   isEmpty: () => boolean;
 

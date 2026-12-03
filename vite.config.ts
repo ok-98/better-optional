@@ -8,7 +8,10 @@ export default defineConfig({
   plugins: [
     dts({
       include: ['lib'],
-      exclude: ['**/*.test.ts', 'lib/tsdoc.ts'],
+      exclude: ['**/*.test.ts'],
+      // Inline only-types into the .d.ts so consumers need no extra package.
+      rollupTypes: true,
+      bundledPackages: ['only-types'],
     }),
   ],
   build: {
@@ -16,7 +19,7 @@ export default defineConfig({
       entry: [resolve(__dirname, 'lib/better-optional.ts')],
       name,
       fileName: (format) =>
-        format === 'es' ? `${name}.js` : `${name}.${format}.js`,
+        format === 'es' ? `${name}.js` : `${name}.${format}.cjs`,
     },
     rollupOptions: {
       output: {

@@ -1,50 +1,145 @@
-import { describe, expect, it } from 'vitest';
-import { optionalFunc } from './optional.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { emptyOptional, optionalFunc } from './optional.ts';
 
-describe('optionalFunc', () => {
-  it('should return an OptionalValue instance with a nonnullable value', () => {
-    const value = 'Hello, World!';
-    const optional = optionalFunc(value);
+const value = 'Hello, World!';
+const present = () => optionalFunc(value);
+const empty = () => optionalFunc<string | null>(null);
 
-    expect(optional).toBeDefined();
+describe('optionalFunc with a value', () => {
+  it('exposes the value', () => {
+    const optional = present();
+
     expect(optional.get()).toBe(value);
     expect(optional.isPresent()).toBe(true);
     expect(optional.isEmpty()).toBe(false);
-    expect(optional.orElse(undefined)).toBe(value);
+    expect(optional.orElse('Default')).toBe(value);
     expect(optional.orElseGet(() => 'Default')).toBe(value);
-    expect(optional.orElseGetAsync(async () => 'Default')).resolves.toBe(value);
     expect(optional.orElseThrow(new Error('Error'))).toBe(value);
-    expect(optional.map((v) => v.length).get()).toEqual(value.length);
-    expect(
-      optional.mapAsync(async (v) => v.length).then((opt) => opt.get()),
-    ).resolves.toEqual(value.length);
-    expect(optional.flatMap((v) => optionalFunc(v.length)).get()).toEqual(
+    expect(optional.or(optionalFunc(1))).toBe(optional);
+  });
+
+  it('does not call fallbacks', async () => {
+    const supplier = vi.fn(() => 'Default');
+    const asyncSupplier = vi.fn(async () => 'Default');
+
+    present().orElseGet(supplier);
+    await expect(present().orElseGetAsync(asyncSupplier)).resolves.toBe(value);
+    expect(supplier).not.toHaveBeenCalled();
+    expect(asyncSupplier).not.toHaveBeenCalled();
+  });
+
+  it('maps and flat-maps', async () => {
+    const optional = present();
+
+    expect(optional.map((v) => v.length).get()).toBe(value.length);
+    expect(optional.map(() => null).isEmpty()).toBe(true);
+    expect(optional.flatMap((v) => optionalFunc(v.length)).get()).toBe(
+      value.length,
+    );
+    expect((await optional.mapAsync(async (v) => v.length)).get()).toBe(
       value.length,
     );
     expect(
-      optional
-        .flatMapAsync(async (v) => optionalFunc(v.length))
-        .then((opt) => opt.get()),
-    ).resolves.toEqual(value.length);
-    expect(optional.filter((v) => v.length > 5)).toEqual(optional);
-    expect(optional.filterAsync(async (v) => v.length > 5)).resolves.toEqual(
-      optional,
-    );
-    expect(optional.toString()).toBe(`Optional[${value}]`);
+      (await optional.flatMapAsync(async (v) => optionalFunc(v.length))).get(),
+    ).toBe(value.length);
   });
 
-  it('should return an OptionalValue instance with a nullish value', () => {
-    const value = null;
-    const optional = optionalFunc<string | null>(value);
+  it('filters', async () => {
+    const optional = present();
 
-    expect(optional).toBeDefined();
-    expect(optional.orElse(undefined)).toBeUndefined();
+    expect(optional.filter((v) => v.length > 5)).toBe(optional);
+    expect(optional.filter((v) => v.length > 50).isEmpty()).toBe(true);
+    expect(await optional.filterAsync(async (v) => v.length > 5)).toBe(
+      optional,
+    );
+    expect(
+      (await optional.filterAsync(async (v) => v.length > 50)).isEmpty(),
+    ).toBe(true);
+  });
+
+  it('runs present callbacks', async () => {
+    const callback = vi.fn();
+    const emptyAction = vi.fn();
+
+    present().ifPresent(callback);
+    await present().ifPresentAsync(async (v) => callback(v));
+    present().ifPresentOrElse(callback, emptyAction);
+    await present().ifPresentOrElseAsync(
+      async (v) => callback(v),
+      async () => emptyAction(),
+    );
+
+    expect(callback).toHaveBeenCalledTimes(4);
+    expect(callback).toHaveBeenCalledWith(value);
+    expect(emptyAction).not.toHaveBeenCalled();
+  });
+
+  it('stringifies', () => {
+    expect(present().toString()).toBe(`Optional[${value}]`);
+    expect(`${optionalFunc(1)}`).toBe('Optional[1]');
+    expect(optionalFunc(1234.5).toLocaleString()).toBe(
+      `Optional[${(1234.5).toLocaleString()}]`,
+    );
+  });
+
+  it('treats falsy non-nullish values as present', () => {
+    for (const falsy of [0, '', false, Number.NaN]) {
+      expect(optionalFunc(falsy).isPresent()).toBe(true);
+    }
+  });
+});
+
+describe('optionalFunc without a value', () => {
+  it('reports emptiness and falls back', async () => {
+    const optional = empty();
+
     expect(optional.isEmpty()).toBe(true);
     expect(optional.isPresent()).toBe(false);
+    expect(optional.orElse(undefined)).toBeUndefined();
     expect(optional.orElseGet(() => 'Default')).toBe('Default');
-    expect(optional.orElseGetAsync(async () => 'Default')).resolves.toBe(
+    await expect(optional.orElseGetAsync(async () => 'Default')).resolves.toBe(
       'Default',
     );
-    expect(optional.toString()).toBe('Optional.empty');
+    const other = optionalFunc(1);
+    expect(optional.or(other)).toBe(other);
+    expect(optionalFunc(undefined).isEmpty()).toBe(true);
+  });
+
+  it('throws on get and orElseThrow', () => {
+    const error = new Error('custom');
+
+    expect(() => empty().get()).toThrow('Value is not present');
+    expect(() => empty().orElseThrow(error)).toThrow(error);
+  });
+
+  it('returns the shared empty optional without calling mappers', async () => {
+    const mapper = vi.fn();
+    const optional = empty();
+
+    expect(optional.map(mapper)).toBe(emptyOptional);
+    expect(optional.flatMap(mapper)).toBe(emptyOptional);
+    expect(optional.filter(mapper)).toBe(emptyOptional);
+    expect(await optional.mapAsync(mapper)).toBe(emptyOptional);
+    expect(await optional.flatMapAsync(mapper)).toBe(emptyOptional);
+    expect(await optional.filterAsync(mapper)).toBe(emptyOptional);
+    expect(mapper).not.toHaveBeenCalled();
+  });
+
+  it('runs empty actions only', async () => {
+    const callback = vi.fn();
+    const emptyAction = vi.fn();
+
+    empty().ifPresent(callback);
+    await empty().ifPresentAsync(callback);
+    empty().ifPresentOrElse(callback, emptyAction);
+    await empty().ifPresentOrElseAsync(callback, async () => emptyAction());
+
+    expect(callback).not.toHaveBeenCalled();
+    expect(emptyAction).toHaveBeenCalledTimes(2);
+  });
+
+  it('stringifies', () => {
+    expect(empty().toString()).toBe('Optional.empty');
+    expect(empty().toLocaleString()).toBe('Optional.empty');
   });
 });

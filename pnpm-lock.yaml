@@ -24,7 +24,7 @@ importers:
         specifier: ^9.1.7
         version: 9.1.7
       only-types:
-        specifier: '>=1.0.1'
+        specifier: ^2.0.0
         version: 2.0.0(http-code-util@0.2.3)
       oxlint:
         specifier: ^1.96.0
