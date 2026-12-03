@@ -152,8 +152,11 @@ export type OptionalValue<T> = {
   ) => Promise<OptionalValue<R>>;
 };
 
-// eslint-disable-next-line no-wrapper-object-types
-type OptionalValueWithValueOf<T> = OptionalValue<T> & Object;
+type OptionalValueWithValueOf<T> = OptionalValue<T> & {
+  valueOf: () => Optional<T>;
+  toString: () => string;
+  toLocaleString: () => string;
+};
 
 /**
  * Represents an empty optional value.
